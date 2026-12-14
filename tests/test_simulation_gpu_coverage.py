@@ -49,14 +49,33 @@ def test_lut_paths_for_perturbation_impact_and_derrida(lut_model):
     assert impact.shape == (3, 2)
 
     coherence = lut_model.source_quasicoherence(
-        "A", n_time_steps=2, n_walkers=32, T_sample=0
+        ["A", "B"], n_time_steps=2, n_walkers=32, T_sample=0
     )
     assert 0.0 <= float(coherence) <= 1.0
 
     distance = lut_model.source_final_hamming_distance(
-        "B", n_time_steps=2, n_walkers=32, T_sample=99
+        ["A", "B"], n_time_steps=2, n_walkers=32, T_sample=99
     )
     assert float(distance) >= 0.0
 
-    derrida = lut_model.derrida_coefficient(n_walkers=64)
+    # Use model-stored n_walkers (None override path)
+    derrida = lut_model.derrida_coefficient()
     assert float(derrida) >= 0.0
+
+
+def test_model_rules_override_lut_and_tabular_requires_both():
+    with pytest.warns(UserWarning, match="Lookup table data"):
+        model = cw.Model(
+            "A*=0\nB*=A",
+            lookup_tables=cp.zeros((2, 4), dtype=cp.bool_),
+            node_regulators=[[], [0]],
+            n_walkers=4,
+            model_name="rules_override_lut",
+        )
+    assert model.mode == "algebraic"
+
+    with pytest.raises(TypeError, match="Must specify node_regulators"):
+        cw.Model(
+            lookup_tables=cp.zeros((1, 2), dtype=cp.bool_),
+            model_name="missing_regulators",
+        )
