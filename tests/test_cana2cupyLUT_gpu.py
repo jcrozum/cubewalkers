@@ -37,6 +37,7 @@ def test_cana2cupyLUT_builds_cupy_arrays():
 
 
 def test_cana2cupyLUT_from_cana_network():
+    pytest.importorskip("cana")
     from cana.boolean_network import BooleanNetwork
     from cana.boolean_node import BooleanNode
 

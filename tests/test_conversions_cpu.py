@@ -33,7 +33,55 @@ def test_cana_prime_implicants_legacy_fallback():
     )
 
 
+def test_cana_prime_implicants_modern_api():
+    node = MagicMock()
+    node.function.get_one_symbol_schemata.return_value = {1: ["1#"]}
+    assert conversions._cana_prime_implicants(node) == {1: ["1#"]}
+
+
+def test_node_rule_from_cana_with_fake_nodes():
+    constant = MagicMock()
+    constant.inputs = []
+    constant.id = 0
+    constant.constant = True
+    constant.state = 0
+    assert conversions.node_rule_from_cana(constant, {0: "X"}) == "X* = 0"
+
+    high_bias = MagicMock()
+    high_bias.inputs = [0, 1]
+    high_bias.id = 0
+    high_bias.constant = False
+    high_bias.bias.return_value = 0.75
+    with patch.object(conversions, "_cana_prime_implicants", return_value={0: ["00"]}):
+        rule = conversions.node_rule_from_cana(high_bias, {0: "A", 1: "B"})
+        default_named = conversions.node_rule_from_cana(high_bias)
+    assert rule == "A* = !(!A&!B)"
+    assert default_named.startswith("x0* = !(")
+
+    low_bias = MagicMock()
+    low_bias.inputs = [0]
+    low_bias.id = 0
+    low_bias.constant = False
+    low_bias.bias.return_value = 0.25
+    with patch.object(conversions, "_cana_prime_implicants", return_value={1: ["1"]}):
+        low_rule = conversions.node_rule_from_cana(low_bias, {0: "A"})
+    assert low_rule == "A* = A"
+
+
+def test_network_rules_from_cana_with_fake_network():
+    node = MagicMock()
+    node.inputs = [0]
+    node.id = 0
+    node.constant = True
+    node.state = 1
+    BN = MagicMock()
+    BN.name2int = {"3A": 0}
+    BN.nodes = [node]
+    assert conversions.network_rules_from_cana(BN) == "number_3A* = 1"
+
+
 def test_node_rule_from_cana_high_bias_and_default_names():
+    pytest.importorskip("cana")
     from cana.boolean_node import BooleanNode
 
     high_bias = BooleanNode(id=0, name="A", k=2, inputs=[0, 1], outputs=[0, 1, 1, 1])

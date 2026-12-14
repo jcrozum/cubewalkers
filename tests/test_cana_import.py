@@ -1,3 +1,5 @@
+import pytest
+
 # Cubewalkers import
 from cubewalkers import conversions
 
@@ -12,6 +14,7 @@ cw_rules = "number_3A* = 0\nB_plus_* = !number_3A\n_C_* = number_3A&B_plus_"
 
 
 def test_cana_import():
+    pytest.importorskip("cana")
     # CANA import (from_dict was removed in newer cana; build via from_nodes)
     from cana.boolean_network import BooleanNetwork
     from cana.boolean_node import BooleanNode

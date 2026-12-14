@@ -41,7 +41,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install cupy-cuda12x
-          python -m pip install -e ".[dev,cana]"
+          python -m pip install -e ".[dev]"
+          # PyPI cana 1.0.0 Cython extensions do not build on Python 3.14 yet
+          if [ "${{ matrix.python-version }}" != "3.14" ]; then
+            python -m pip install -e ".[cana]"
+          fi
       - name: Test + coverage (CPU, including mocks)
         run: >
           pytest -m "not gpu"
