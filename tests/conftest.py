@@ -7,6 +7,9 @@ import pytest
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "gpu: needs a CUDA device / CuPy GPU")
+    config.addinivalue_line(
+        "markers", "mock: substitutes mocks/fakes for CuPy GPU behavior"
+    )
 
 
 def pytest_collection_modifyitems(

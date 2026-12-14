@@ -7,6 +7,8 @@ import cubewalkers as cw
 from cubewalkers import simulation
 from cubewalkers.experiment import Experiment
 
+pytestmark = pytest.mark.mock
+
 
 @pytest.fixture(autouse=True)
 def _skip_gpu_walker_init():

@@ -1,8 +1,11 @@
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pytest
 
 from cubewalkers import initial_conditions
+
+pytestmark = pytest.mark.mock
 
 
 class _Comparable:

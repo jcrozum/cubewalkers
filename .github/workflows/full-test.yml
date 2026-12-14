@@ -42,5 +42,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install cupy-cuda12x
           python -m pip install -e ".[dev,cana]"
-      - name: Test with pytest (CPU only)
-        run: pytest -m "not gpu" --cov=cubewalkers --cov-report=term-missing
+      - name: Test + coverage (CPU, including mocks)
+        run: >
+          pytest -m "not gpu"
+          --cov=cubewalkers
+          --cov-report=term-missing
+          --cov-report=xml:coverage-with-mocks.xml
+      - name: Coverage without mocks (CPU real paths only)
+        run: >
+          pytest -m "not gpu and not mock"
+          --cov=cubewalkers
+          --cov-report=term-missing
+          --cov-report=xml:coverage-no-mocks.xml
+          --cov-fail-under=0
+

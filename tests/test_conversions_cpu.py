@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from cubewalkers import conversions
 
 
@@ -45,6 +47,7 @@ def test_node_rule_from_cana_high_bias_and_default_names():
     assert conversions.node_rule_from_cana(constant, {0: "X"}) == "X* = 0"
 
 
+@pytest.mark.mock
 def test_cana2cupyLUT_pads_and_converts():
     node0 = MagicMock()
     node0.outputs = ["0", "1"]

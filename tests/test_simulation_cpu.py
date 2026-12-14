@@ -1,8 +1,11 @@
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 
 from cubewalkers import simulation
+
+pytestmark = pytest.mark.mock
 
 
 def test_source_quasicoherence_hard_and_fuzzy():
