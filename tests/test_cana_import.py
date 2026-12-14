@@ -12,10 +12,21 @@ cw_rules = "number_3A* = 0\nB_plus_* = !number_3A\n_C_* = number_3A&B_plus_"
 
 
 def test_cana_import():
-    # CANA import
-    import cana.boolean_network as cana_bn
+    # CANA import (from_dict was removed in newer cana; build via from_nodes)
+    from cana.boolean_network import BooleanNetwork
+    from cana.boolean_node import BooleanNode
 
-    BN = cana_bn.BooleanNetwork.from_dict(logic)
+    nodes = [
+        BooleanNode(
+            id=nid,
+            name=info["name"],
+            k=len(info["in"]),
+            inputs=info["in"],
+            outputs=info["out"],
+        )
+        for nid, info in logic.items()
+    ]
+    BN = BooleanNetwork.from_nodes(nodes)
     cana_rules = conversions.network_rules_from_cana(BN)
 
     assert cana_rules == cw_rules

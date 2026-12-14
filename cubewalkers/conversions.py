@@ -78,16 +78,27 @@ def node_rule_from_cana(
     if node.constant:
         return f"{int2name[node.id]}* = {node.state}"  # type: ignore
 
-    node._check_compute_canalization_variables(prime_implicants=True)  # type: ignore
+    # Prefer the current cana API; fall back for older versions.
+    if hasattr(node, "function") and hasattr(node.function, "get_one_symbol_schemata"):
+        primes = node.function.get_one_symbol_schemata()  # type: ignore
+    else:
+        node._check_compute_canalization_variables(prime_implicants=True)  # type: ignore
+        primes = node._prime_implicants  # type: ignore
+
+    # Newer cana versions key prime implicants by int (0/1); older ones used str.
+    def _prime_rules(polarity: int) -> Iterable[str]:
+        if polarity in primes:
+            return primes[polarity]  # type: ignore
+        return primes[str(polarity)]  # type: ignore
 
     if node.bias() <= 0.5:
         alg_rule = "{name}* = ".format(name=int2name[node.id])
-        prime_rules: Iterable[Iterable[str]] = node._prime_implicants["1"]  # type: ignore
+        prime_rules = _prime_rules(1)
     else:
         alg_rule = "{name}* = !(".format(name=int2name[node.id])
-        prime_rules: Iterable[Iterable[str]] = node._prime_implicants["0"]  # type: ignore
+        prime_rules = _prime_rules(0)
 
-    for rule in prime_rules:  # type: ignore
+    for rule in prime_rules:
         assert isinstance(rule, str)
         for k, out in enumerate(rule):
             if out == "1":
