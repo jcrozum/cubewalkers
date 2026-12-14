@@ -1,3 +1,5 @@
+from unittest.mock import MagicMock, patch
+
 from cubewalkers import conversions
 
 
@@ -7,3 +9,66 @@ def test_cpp2bnet_rewrites_operators():
     assert "B & !C | D" in bnet
     assert "# keep comment || &&" in bnet
     assert "E* = True" in bnet
+
+
+def test_clause_from_schema():
+    clause = conversions._clause_from_schema("10#", [0, 1, 2], {0: "A", 1: "B", 2: "C"})
+    assert clause == "A&!B"
+
+
+def test_cana_prime_rules_int_and_str_keys():
+    assert list(conversions._cana_prime_rules({1: ["11"], "1": ["1#"]}, 1)) == ["11"]
+    assert list(conversions._cana_prime_rules({"1": ["1#"]}, 1)) == ["1#"]
+
+
+def test_cana_prime_implicants_legacy_fallback():
+    node = MagicMock(spec=[])
+    node._prime_implicants = {1: ["1"]}
+    node._check_compute_canalization_variables = MagicMock()
+    assert conversions._cana_prime_implicants(node) == {1: ["1"]}
+    node._check_compute_canalization_variables.assert_called_once_with(
+        prime_implicants=True
+    )
+
+
+def test_node_rule_from_cana_high_bias_and_default_names():
+    from cana.boolean_node import BooleanNode
+
+    high_bias = BooleanNode(id=0, name="A", k=2, inputs=[0, 1], outputs=[0, 1, 1, 1])
+    rule = conversions.node_rule_from_cana(high_bias, {0: "A", 1: "B"})
+    assert rule.startswith("A* = !(")
+
+    default_named = conversions.node_rule_from_cana(high_bias)
+    assert default_named.startswith("x0* = !(")
+
+    constant = BooleanNode(id=0, name="X", k=0, inputs=[], outputs=[0])
+    assert conversions.node_rule_from_cana(constant, {0: "X"}) == "X* = 0"
+
+
+def test_cana2cupyLUT_pads_and_converts():
+    node0 = MagicMock()
+    node0.outputs = ["0", "1"]
+    node0.inputs = [0]
+    node1 = MagicMock()
+    node1.outputs = ["1"]
+    node1.inputs = [0, 1]
+    net = MagicMock()
+    net.nodes = [node0, node1]
+
+    captured = {}
+
+    def fake_array(data, dtype=None):
+        captured.setdefault("calls", []).append((data, dtype))
+        return ("array", data, dtype)
+
+    with patch.object(conversions.cp, "array", side_effect=fake_array):
+        out_columns, in_columns = conversions.cana2cupyLUT(net)
+
+    assert out_columns[1] == [
+        [False, True],
+        [True, False],
+    ]
+    assert in_columns[1] == [
+        [0, -1],
+        [0, 1],
+    ]

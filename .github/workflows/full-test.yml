@@ -43,4 +43,4 @@ jobs:
           python -m pip install cupy-cuda12x
           python -m pip install -e ".[dev,cana]"
       - name: Test with pytest (CPU only)
-        run: pytest -m "not gpu"
+        run: pytest -m "not gpu" --cov=cubewalkers --cov-report=term-missing

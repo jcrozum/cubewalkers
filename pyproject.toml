@@ -12,7 +12,7 @@ requires-python = ">=3.8"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-cov"]
 cana = ["cana"]
 lint = ["flake8", "flake8-bugbear", "black", "mypy"]
 docs = [
@@ -31,6 +31,19 @@ mypy_path = ["stubs"]
 [tool.pytest.ini_options]
 markers = [
     "gpu: needs a CUDA device / CuPy GPU",
+]
+
+[tool.coverage.run]
+source = ["cubewalkers"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
 ]
 
 [tool.setuptools.package-data]
