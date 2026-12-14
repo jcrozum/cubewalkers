@@ -23,8 +23,10 @@ def test_cana_prime_rules_int_and_str_keys():
     assert list(conversions._cana_prime_rules({"1": ["1#"]}, 1)) == ["1#"]
 
 
-def test_cana_prime_implicants_legacy_fallback():
-    node = MagicMock(spec=[])
+def test_cana_prime_implicants_uses_deprecated_api():
+    node = MagicMock(
+        spec=["_check_compute_canalization_variables", "_prime_implicants"]
+    )
     node._prime_implicants = {1: ["1"]}
     node._check_compute_canalization_variables = MagicMock()
     assert conversions._cana_prime_implicants(node) == {1: ["1"]}
@@ -33,10 +35,24 @@ def test_cana_prime_implicants_legacy_fallback():
     )
 
 
-def test_cana_prime_implicants_modern_api():
-    node = MagicMock()
-    node.function.get_one_symbol_schemata.return_value = {1: ["1#"]}
-    assert conversions._cana_prime_implicants(node) == {1: ["1#"]}
+def test_cana_prime_implicants_modern_fallback():
+    node = MagicMock(spec=["function"])
+    node.function.get_one_symbol_schemata.return_value = {1: ["12"]}
+    assert conversions._cana_prime_implicants(node) == {1: ["12"]}
+
+
+def test_clause_from_schema_treats_two_as_dont_care():
+    # cana one-symbol schemata use "2" for don't-care
+    assert conversions._clause_from_schema("12", [0, 1], {0: "A", 1: "B"}) == "A"
+    assert conversions._clause_from_schema("21", [0, 1], {0: "A", 1: "B"}) == "B"
+
+
+def test_cana_output_is_one_accepts_int_and_str():
+    assert conversions._cana_output_is_one(1)
+    assert conversions._cana_output_is_one("1")
+    assert conversions._cana_output_is_one(True)
+    assert not conversions._cana_output_is_one(0)
+    assert not conversions._cana_output_is_one("0")
 
 
 def test_node_rule_from_cana_with_fake_nodes():
@@ -81,14 +97,18 @@ def test_network_rules_from_cana_with_fake_network():
 
 
 def test_node_rule_from_cana_high_bias_and_default_names():
+    import warnings
+
     pytest.importorskip("cana")
     from cana.boolean_node import BooleanNode
 
     high_bias = BooleanNode(id=0, name="A", k=2, inputs=[0, 1], outputs=[0, 1, 1, 1])
-    rule = conversions.node_rule_from_cana(high_bias, {0: "A", 1: "B"})
-    assert rule.startswith("A* = !(")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        rule = conversions.node_rule_from_cana(high_bias, {0: "A", 1: "B"})
+        default_named = conversions.node_rule_from_cana(high_bias)
 
-    default_named = conversions.node_rule_from_cana(high_bias)
+    assert rule.startswith("A* = !(")
     assert default_named.startswith("x0* = !(")
 
     constant = BooleanNode(id=0, name="X", k=0, inputs=[], outputs=[0])

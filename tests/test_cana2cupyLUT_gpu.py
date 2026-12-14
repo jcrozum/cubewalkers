@@ -37,19 +37,25 @@ def test_cana2cupyLUT_builds_cupy_arrays():
 
 
 def test_cana2cupyLUT_from_cana_network():
+    import warnings
+
     pytest.importorskip("cana")
     from cana.boolean_network import BooleanNetwork
-    from cana.boolean_node import BooleanNode
 
-    nodes = [
-        BooleanNode(id=0, name="A", k=0, inputs=[], outputs=[0]),
-        BooleanNode(id=1, name="B", k=1, inputs=[0], outputs=[1, 0]),
-    ]
-    BN = BooleanNetwork.from_nodes(nodes)
-    out_columns, in_columns = conversions.cana2cupyLUT(BN)
+    logic = {
+        0: {"name": "A", "in": [], "out": [0]},
+        1: {"name": "B", "in": [0], "out": [1, 0]},
+    }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        BN = BooleanNetwork.from_dict(logic)
+        out_columns, in_columns = conversions.cana2cupyLUT(BN)
 
     assert isinstance(out_columns, cp.ndarray)
     assert isinstance(in_columns, cp.ndarray)
     assert out_columns.ndim == 2
     assert in_columns.shape[0] == 2
     assert cp.all(in_columns[1, 0] == 0)
+    # outputs may be ints (cana 1.0+) or "0"/"1" strings; both must map correctly
+    assert cp.all(out_columns[0, 0] == False)
+    assert cp.all(out_columns[1, :2] == cp.array([True, False]))
