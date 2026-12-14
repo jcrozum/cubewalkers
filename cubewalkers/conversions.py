@@ -68,7 +68,9 @@ def _cana_prime_rules(primes: dict, polarity: int) -> Iterable[str]:
     return primes[str(polarity)]
 
 
-def _clause_from_schema(schema: str, inputs: list[int], int2name: dict[int, str]) -> str:
+def _clause_from_schema(
+    schema: str, inputs: list[int], int2name: dict[int, str]
+) -> str:
     """Convert one prime-implicant schema into an algebraic AND-clause."""
     terms = []
     for k, out in enumerate(schema):
