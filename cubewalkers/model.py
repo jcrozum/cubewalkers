@@ -109,7 +109,8 @@ class Model:
             ):
                 warnings.warn(
                     "Lookup table data and rule data were both provided. "
-                    "Lookup table data will be ignored in favor of rules."
+                    "Lookup table data will be ignored in favor of rules.",
+                    stacklevel=2,
                 )
 
             self.rules = parser.clean_rules(rules, comment_char=comment_char)

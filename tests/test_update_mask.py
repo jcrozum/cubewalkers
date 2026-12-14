@@ -9,7 +9,6 @@ n = 10000
 w = 1000
 
 
-
 def test_update_asynchronous():
     asynch = cw.update_schemes.asynchronous(0, n, w, None)
     updates_per_walker = cp.sum(asynch, axis=0)

@@ -1,4 +1,4 @@
-"""This module contains the simulation functions used by the :class:`Model<cubewalkers.model.Model>` class. """
+"""This module contains the simulation functions used by the :class:`Model<cubewalkers.model.Model>` class."""
 
 from __future__ import annotations
 

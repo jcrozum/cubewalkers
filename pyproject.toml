@@ -10,7 +10,7 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest"]
 cana = ["cana"]
-lint = ["flake8", "black", "mypy"]
+lint = ["flake8", "flake8-bugbear", "black", "mypy"]
 docs = [
     "sphinx",
     "sphinx-toolbox",
