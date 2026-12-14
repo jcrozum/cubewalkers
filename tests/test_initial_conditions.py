@@ -1,8 +1,13 @@
 import cupy as cp
+import pytest
+
 import cubewalkers as cw
+
+pytestmark = pytest.mark.gpu
 
 # It is important that these are all source nodes for the purposes of the tests below
 test_rules = """
+
                 A* = A
                 B* = B
                 C* = C

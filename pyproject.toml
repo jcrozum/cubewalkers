@@ -3,16 +3,29 @@ name = "cubewalkers"
 authors = [{ name = "Jordan Rozum", email = "jrozum@binghamton.edu" }]
 version = "1.4.0"
 description = "Python package for simulating Boolean networks on the GPU"
-license = { file = "LISENSE" }
+license = { file = "LICENSE" }
 requires-python = ">=3.8"
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest"]
 cana = ["cana"]
+lint = ["flake8", "black", "mypy"]
+docs = [
+    "sphinx",
+    "sphinx-toolbox",
+    "pydata-sphinx-theme",
+    "sphinx-copybutton",
+    "sphinx-autoapi",
+]
 
 [tool.mypy]
 mypy_path = ["stubs"]
+
+[tool.pytest.ini_options]
+markers = [
+    "gpu: needs a CUDA device / CuPy GPU",
+]
 
 [tool.setuptools.package-data]
 "cubewalkers" = ["py.typed"]

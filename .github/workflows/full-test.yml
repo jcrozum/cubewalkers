@@ -1,0 +1,48 @@
+name: Full Test
+
+on:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lint dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[lint]"
+      - name: Lint with Black
+        uses: rickstaa/action-black@v1
+        with:
+          black_args: ". --check"
+      - name: Check types
+        run: mypy cubewalkers
+      - name: Lint with flake8
+        run: |
+          # stop the build if there are Python syntax errors or undefined names
+          flake8 cubewalkers --count --select=E9,F63,F7,F82 --show-source --statistics
+          # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
+          flake8 cubewalkers --ignore=E203,W503 --select=C,E,F,W,B,B950 --max-line-length=127 --statistics --count --max-complexity=10
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install cupy-cuda12x
+          python -m pip install -e ".[dev,cana]"
+      - name: Test with pytest (CPU only)
+        run: pytest -m "not gpu"

@@ -1,8 +1,13 @@
 import cupy as cp
+import pytest
+
 import cubewalkers as cw
+
+pytestmark = pytest.mark.gpu
 
 n = 10000
 w = 1000
+
 
 
 def test_update_asynchronous():
