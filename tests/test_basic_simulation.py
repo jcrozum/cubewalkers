@@ -141,6 +141,26 @@ def test_simulation_syncronous_constant():
     assert all(tail == expected_tail)
 
 
+def test_seeded_async_ensemble_is_reproducible():
+    def run(seed: int):
+        model = cw.Model(
+            test_converge_to_zero,
+            n_time_steps=20,
+            n_walkers=32,
+            model_name="test_seeded_async_ensemble",
+            seed=seed,
+        )
+        model.simulate_ensemble(maskfunction=cw.update_schemes.asynchronous)
+        return model.trajectories.copy()
+
+    first = run(7)
+    second = run(7)
+    other = run(8)
+
+    assert cp.sum(first != second) == 0
+    assert cp.sum(first != other) > 0
+
+
 def test_unforced_experiment():
     unforced_experiment = cw.Experiment(unforced_experiment_string)
     test_model = cw.Model(
