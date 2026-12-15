@@ -184,3 +184,129 @@ def test_unforced_experiment():
     expected_tail = cp.array([0 for x in range(7)])
 
     assert all(tail == expected_tail)
+
+
+def test_runtime_permanent_clamps_match_experiment():
+    rules = """
+    A* = A
+    B* = A
+    C* = 0
+    """
+    initial = cp.array([[0], [0], [1]], dtype=cp.bool_)
+
+    baked = cw.Model(
+        rules,
+        experiment=cw.Experiment("A,0,inf,1"),
+        n_time_steps=20,
+        n_walkers=1,
+        model_name="runtime_clamp_baked",
+    )
+    baked.initial_states = initial.copy()
+    baked.simulate_ensemble(maskfunction=cw.update_schemes.synchronous)
+
+    runtime = cw.Model(
+        rules,
+        n_time_steps=20,
+        n_walkers=1,
+        model_name="runtime_clamp_live",
+    )
+    runtime.initial_states = initial.copy()
+    runtime.simulate_ensemble(
+        maskfunction=cw.update_schemes.synchronous,
+        clamps={"A": 1},
+    )
+
+    assert cp.sum(baked.trajectories != runtime.trajectories) == 0
+
+
+def test_runtime_timed_clamps_match_experiment():
+    rules = """
+    A* = A
+    B* = 0
+    """
+    initial = cp.array([[0], [0]], dtype=cp.bool_)
+
+    baked = cw.Model(
+        rules,
+        experiment=cw.Experiment("A,3,5,1"),
+        n_time_steps=15,
+        n_walkers=1,
+        model_name="runtime_timed_baked",
+    )
+    baked.initial_states = initial.copy()
+    baked.simulate_ensemble(maskfunction=cw.update_schemes.synchronous)
+
+    runtime = cw.Model(
+        rules,
+        n_time_steps=15,
+        n_walkers=1,
+        model_name="runtime_timed_live",
+    )
+    runtime.initial_states = initial.copy()
+    runtime.simulate_ensemble(
+        maskfunction=cw.update_schemes.synchronous,
+        clamp_intervals=[("A", 3, 5, 1)],
+    )
+
+    assert cp.sum(baked.trajectories != runtime.trajectories) == 0
+
+
+def test_runtime_clamps_reuse_same_model_kernel():
+    rules = """
+    A* = !A
+    B* = A
+    """
+    model = cw.Model(
+        rules,
+        n_time_steps=10,
+        n_walkers=8,
+        model_name="runtime_reuse_kernel",
+        seed=0,
+    )
+    code_before = model.code
+    name_before = model.name
+
+    model.simulate_ensemble(
+        maskfunction=cw.update_schemes.synchronous,
+        clamps={"A": 1},
+    )
+    traj_a = model.trajectories.copy()
+
+    model.simulate_ensemble(
+        maskfunction=cw.update_schemes.synchronous,
+        clamps={"A": 0},
+    )
+    traj_b = model.trajectories.copy()
+
+    assert model.code is code_before
+    assert model.name == name_before
+    # Different permanent clamps must change trajectories
+    assert cp.sum(traj_a != traj_b) > 0
+    # With A clamped to 1, B follows A after updates
+    assert bool(cp.all(traj_a[1:, model.vardict["A"], :] == 1))
+    assert bool(cp.all(traj_b[1:, model.vardict["A"], :] == 0))
+
+
+def test_runtime_clamps_lut_path():
+    lookup_tables = cp.array(
+        [
+            [0, 0, 0, 0],  # A* = 0
+            [0, 1, 0, 0],  # B* = A
+        ],
+        dtype=cp.bool_,
+    )
+    model = cw.Model(
+        lookup_tables=lookup_tables,
+        node_regulators=[[], [0]],
+        lookup_table_varnames=["A", "B"],
+        n_time_steps=5,
+        n_walkers=4,
+        model_name="runtime_lut_clamp",
+    )
+    model.initial_states = cp.zeros((2, 4), dtype=cp.bool_)
+    model.simulate_ensemble(
+        maskfunction=cw.update_schemes.synchronous,
+        clamps={"A": 1},
+    )
+    # After first update, A is forced to 1 despite rule A*=0
+    assert bool(cp.all(model.trajectories[1:, model.vardict["A"], :] == 1))

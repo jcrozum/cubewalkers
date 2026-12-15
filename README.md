@@ -84,5 +84,16 @@ model.simulate_ensemble(
 # a `T_window` x `n_variables` array of averaged node values at each timestep
 # for each node, averaged across `n_walkers` simulations.
 print(model.trajectories)
+
+# Runtime forced clamps (0/1) reuse one compiled kernel across many interventions.
+# Prefer this over Model(..., experiment=...) when sweeping clamp sets: baking an
+# Experiment into the kernel forces an NVRTC recompile for every unique condition.
+model.simulate_ensemble(clamps={"X": 1, "Y": 0})
+model.simulate_ensemble(clamp_intervals=[("X", 0, 10, 1), ("Y", 5, float("inf"), 0)])
 ```
-In addition to the basic simulation options shown above, `cubewalkers` supports probabilistic Boolean networks (noisy dynamics), control interventions, and estimation of various dynamical quantities. 
+In addition to the basic simulation options shown above, `cubewalkers` supports probabilistic Boolean networks (noisy dynamics), control interventions, and estimation of various dynamical quantities.
+
+## Runtime clamps vs compile-time Experiment
+
+- **Runtime clamps** (`clamps=` / `clamp_intervals=` on `simulate_ensemble`): forced constant `0`/`1` node controls applied as kernel arguments. Compile the network once; change interventions without NVRTC. Also works for LUT models.
+- **Compile-time `Experiment`**: still required for edgetic control (`Parent-->Node`), unforced `Node*` overrides, and non-constant rule substitutions. These rewrite CUDA source at `Model` construction.

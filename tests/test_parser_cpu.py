@@ -60,6 +60,9 @@ def test_bnet2rawkernel_builds_kernel_with_experiment():
     assert "void test_kernel_cpu" in body
     assert "A__reserved_input" in body
     assert "n__reserved==0" in body
+    assert "A__reserved_clamp_active" in body
+    assert "A__reserved_clamp_value" in body
+    assert "if(A__reserved_clamp_active[n__reserved])" in body
     assert kernel is not None
 
 
@@ -70,6 +73,7 @@ def test_bnet2rawkernel_skip_clean():
     )
     assert varnames == ["A", "B"]
     assert "!" in body or "A__reserved_input" in body
+    assert "A__reserved_clamp_active" in body
     assert kernel is not None
 
 
@@ -78,6 +82,9 @@ def test_regulators2lutkernel_builds_kernel():
     kernel, body = parser.regulators2lutkernel(node_regulators, "lut_kernel_cpu")
     assert "void lut_kernel_cpu" in body
     assert "A__reserved_LUT" in body
+    assert "A__reserved_clamp_active" in body
+    assert "A__reserved_clamp_value" in body
+    assert "if(A__reserved_clamp_active[n__reserved])" in body
     assert "n__reserved==0" in body
     assert "n__reserved==1" in body
     assert kernel is not None

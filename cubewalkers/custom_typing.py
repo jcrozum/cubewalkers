@@ -39,12 +39,18 @@ if TYPE_CHECKING:
             output_array_after_update: cp.NDArray
                 The N x W array of nodes values after update. This will be
                 modified in-place.
+            clamp_active : cp.NDArray
+                Length-N bool array; when true for node n, force that node's
+                output to ``clamp_value[n]`` (ignores the update mask).
+            clamp_value : cp.NDArray
+                Length-N bool array of forced values for active clamps.
             lookup_table : cp.NDArray, optional
                 A  lookup table that contains the output column of each rule's
                 update function. If provided, it is passed to the kernel, in
                 which case the kernel must be a lookup-table-based kernel. If
                 not provided, then the kernel must have the update rules
-                internally encoded.
+                internally encoded. LUT kernels take
+                ``(input, mask, output, LUT, clamp_active, clamp_value, t, N, W, L)``.
             current_time_step : int
                 The current time step of the simulation. Used for time-dependent kernels.
             number_of_nodes : int
