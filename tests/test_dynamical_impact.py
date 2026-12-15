@@ -39,7 +39,7 @@ def test_perturb_2():
 
 
 def test_trajectory_variance():
-    mymodel = cw.Model(rules)
+    mymodel = cw.Model(rules, seed=42)
     mymodel.n_time_steps = 3
     mymodel.n_walkers = 30
 
