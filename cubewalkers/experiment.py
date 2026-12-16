@@ -81,75 +81,111 @@ class Experiment:
             s = s.lstrip()
             if len(s.strip()) == 0 or s[0] == comment_char:
                 continue
+            self._add_control_line(s, node_windows, edge_windows)
 
-            varname, ti, tf, rule_override = [x.strip() for x in s.split(",")]
-            rule_override = parser.clean_rules(rule_override).strip()
-            t0 = _parse_time_bound(ti)
-            t1 = _parse_time_bound(tf)
-            if t1 < t0:
-                raise ValueError(
-                    f"experimental control for {varname!r}: "
-                    f"EndTime={t1} < StartTime={t0}"
-                )
+    def _add_control_line(
+        self,
+        line: str,
+        node_windows: dict[str, list[tuple[float, float]]],
+        edge_windows: dict[tuple[str, str], list[tuple[float, float]]],
+    ) -> None:
+        varname, ti, tf, rule_override = [x.strip() for x in line.split(",")]
+        rule_override = parser.clean_rules(rule_override).strip()
+        t0 = _parse_time_bound(ti)
+        t1 = _parse_time_bound(tf)
+        if t1 < t0:
+            raise ValueError(
+                f"experimental control for {varname!r}: "
+                f"EndTime={t1} < StartTime={t0}"
+            )
 
-            if tf == "inf":  # no infinite builtin in cpp/cuda, so we use this hack
-                tf = "t__reserved"  # perpetually controlling for "just one more timestep"
+        if tf == "inf":  # no infinite builtin in cpp/cuda, so we use this hack
+            tf = "t__reserved"  # perpetually controlling for "just one more timestep"
 
-            edgetic = "-->" in varname
-            if edgetic:
-                parent, varname = [x.strip().lstrip() for x in varname.split("-->")]
-            else:
-                parent = None
+        edgetic = "-->" in varname
+        parent: str | None = None
+        if edgetic:
+            parent, varname = [x.strip().lstrip() for x in varname.split("-->")]
 
-            force_update = not edgetic  # no forced update in edgetic control
-            if varname[-1] == "*":
-                varname = varname[:-1]
-                force_update = False
+        force_update = not edgetic  # no forced update in edgetic control
+        if varname[-1] == "*":
+            varname = varname[:-1]
+            force_update = False
 
-            if edgetic:
-                assert parent is not None
-                key = (parent, varname)
-                _reject_overlapping_window(
-                    edge_windows.setdefault(key, []),
-                    t0,
-                    t1,
-                    label=f"{parent}-->{varname}",
-                )
-                edge_sub_string = (
-                    f"( (t__reserved < {ti} || t__reserved > {tf}) && "
-                    f"({parent})"
-                    f"|| (t__reserved >= {ti} && t__reserved <= {tf}) && "
-                    f"({rule_override}) )"
-                )
-                if varname not in self.edge_subs.keys():
-                    self.edge_subs[varname] = [(parent, edge_sub_string)]
-                else:
-                    self.edge_subs[varname].append((parent, edge_sub_string))
-            else:
-                _reject_overlapping_window(
-                    node_windows.setdefault(varname, []),
-                    t0,
-                    t1,
-                    label=varname,
-                )
-                if varname not in self.overrides.keys():
-                    self.overrides[varname] = "( original_rule__reserved ) "
-                    self.force_update_time_strings[varname] = ""
-                else:
-                    self.force_update_time_strings[varname] += " || "
+        if edgetic:
+            assert parent is not None
+            self._add_edgetic_control(
+                parent, varname, ti, tf, t0, t1, rule_override, edge_windows
+            )
+        else:
+            self._add_node_control(
+                varname, ti, tf, t0, t1, rule_override, force_update, node_windows
+            )
 
-                self.overrides[varname] = (
-                    f"(t__reserved < {ti} || t__reserved > {tf}) && "
-                    f"{self.overrides[varname]}"
-                    f"|| (t__reserved >= {ti} && t__reserved <= {tf}) && "
-                    f"({rule_override}) "
-                )
-                if force_update:
-                    self.force_update_time_strings[
-                        varname
-                    ] += f"(t__reserved >= {ti} && t__reserved <= {tf})"
-                else:
-                    self.force_update_time_strings[varname] += "false"
+    def _add_edgetic_control(
+        self,
+        parent: str,
+        varname: str,
+        ti: str,
+        tf: str,
+        t0: float,
+        t1: float,
+        rule_override: str,
+        edge_windows: dict[tuple[str, str], list[tuple[float, float]]],
+    ) -> None:
+        key = (parent, varname)
+        _reject_overlapping_window(
+            edge_windows.setdefault(key, []),
+            t0,
+            t1,
+            label=f"{parent}-->{varname}",
+        )
+        edge_sub_string = (
+            f"( (t__reserved < {ti} || t__reserved > {tf}) && "
+            f"({parent})"
+            f"|| (t__reserved >= {ti} && t__reserved <= {tf}) && "
+            f"({rule_override}) )"
+        )
+        if varname not in self.edge_subs.keys():
+            self.edge_subs[varname] = [(parent, edge_sub_string)]
+        else:
+            self.edge_subs[varname].append((parent, edge_sub_string))
+
+    def _add_node_control(
+        self,
+        varname: str,
+        ti: str,
+        tf: str,
+        t0: float,
+        t1: float,
+        rule_override: str,
+        force_update: bool,
+        node_windows: dict[str, list[tuple[float, float]]],
+    ) -> None:
+        _reject_overlapping_window(
+            node_windows.setdefault(varname, []),
+            t0,
+            t1,
+            label=varname,
+        )
+        if varname not in self.overrides.keys():
+            self.overrides[varname] = "( original_rule__reserved ) "
+            self.force_update_time_strings[varname] = ""
+        else:
+            self.force_update_time_strings[varname] += " || "
+
+        self.overrides[varname] = (
+            f"(t__reserved < {ti} || t__reserved > {tf}) && "
+            f"{self.overrides[varname]}"
+            f"|| (t__reserved >= {ti} && t__reserved <= {tf}) && "
+            f"({rule_override}) "
+        )
+        if force_update:
+            self.force_update_time_strings[
+                varname
+            ] += f"(t__reserved >= {ti} && t__reserved <= {tf})"
+        else:
+            self.force_update_time_strings[varname] += "false"
 
     def new_rule(self, old_rule: str) -> str:
         """
