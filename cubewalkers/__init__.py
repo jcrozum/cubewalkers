@@ -7,6 +7,7 @@ from cubewalkers import simulation as simulation  # noqa: F401
 from cubewalkers import update_schemes as update_schemes  # noqa: F401
 from cubewalkers.experiment import Experiment as Experiment  # noqa: F401
 from cubewalkers.model import Model as Model  # noqa: F401
+from cubewalkers.rng import seed as seed  # noqa: F401
 
 try:
     __version__ = version("cubewalkers")

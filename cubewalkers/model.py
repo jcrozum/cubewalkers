@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Iterable
 import cupy as cp  # type: ignore
 
 from cubewalkers import initial_conditions, parser, simulation
+from cubewalkers.rng import seed as set_rng_seed
 
 # for default update scheme
 from cubewalkers.update_schemes import asynchronous, synchronous
@@ -42,6 +43,7 @@ class Model:
         comment_char: str = "#",
         n_time_steps: int = 1,
         n_walkers: int = 1,
+        seed: int | None = None,
     ) -> None:
         """
         Parameters
@@ -81,7 +83,16 @@ class Model:
             Number of timesteps to simulate, by default `1`.
         n_walkers: int, optional
             Number of ensemble walkers to simulate, by default `1`.
+        seed : int | None, optional
+            If provided, seed the global RNGs via
+            :func:`cubewalkers.rng.seed` before generating automatic model
+            names and initial walker states. This uses CuPy's global RNG (not
+            isolated per model); see that function for details. By default
+            `None`, leaving the RNG state unchanged.
         """
+        if seed is not None:
+            set_rng_seed(seed)
+
         self.name = ""
         if model_name is None:
             g = None
