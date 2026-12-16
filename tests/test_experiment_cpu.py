@@ -1,3 +1,5 @@
+import pytest
+
 from cubewalkers.experiment import Experiment
 
 
@@ -28,8 +30,9 @@ def test_experiment_forced_override_and_inf():
 
 
 def test_experiment_edgetic_control():
+    # Non-overlapping windows (overlapping edgetic controls raise ValueError)
     exp = Experiment("""
-        Parent-->Child,0,inf,1
+        Parent-->Child,0,1,1
         Parent-->Child,2,4,0
         """)
     assert "Child" in exp.edge_subs
@@ -41,3 +44,23 @@ def test_experiment_edgetic_control():
     assert "t__reserved" in new_rule
     assert "Other" in new_rule
     assert "(1)" in new_rule or "(0)" in new_rule
+
+
+def test_experiment_rejects_overlapping_node_controls():
+    with pytest.raises(ValueError, match="overlapping experimental controls"):
+        Experiment("A,0,inf,0\nA,0,inf,1\n")
+
+
+def test_experiment_rejects_partial_overlap_node_controls():
+    with pytest.raises(ValueError, match="overlapping experimental controls"):
+        Experiment("A,0,5,1\nA,5,10,0\n")
+
+
+def test_experiment_rejects_overlapping_edgetic_controls():
+    with pytest.raises(ValueError, match="overlapping experimental controls"):
+        Experiment("Parent-->Child,0,inf,1\nParent-->Child,2,4,0\n")
+
+
+def test_experiment_allows_adjacent_nonoverlapping_windows():
+    exp = Experiment("A,0,4,0\nA,5,inf,1\n")
+    assert "A" in exp.overrides

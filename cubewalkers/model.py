@@ -7,10 +7,11 @@ import random
 # for generating model names when the user doesn't want to specify them
 import string
 import warnings
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Iterable, Mapping, Sequence
 
 import cupy as cp  # type: ignore
 
+from cubewalkers import clamps as clamps_mod
 from cubewalkers import initial_conditions, parser, simulation
 from cubewalkers.rng import seed as set_rng_seed
 
@@ -18,6 +19,7 @@ from cubewalkers.rng import seed as set_rng_seed
 from cubewalkers.update_schemes import asynchronous, synchronous
 
 if TYPE_CHECKING:
+    from cubewalkers.clamps import ClampInterval
     from cubewalkers.custom_typing import MaskFunctionType
     from cubewalkers.experiment import Experiment
 
@@ -163,6 +165,17 @@ class Model:
             comment_char=self.comment_char,
         )
 
+    def _resolve_runtime_clamps(
+        self,
+        clamps: Mapping[str, int] | Sequence[tuple[str, int]] | None = None,
+        clamp_intervals: Sequence[ClampInterval] | None = None,
+    ) -> list[clamps_mod.ClampIntervalIndex] | None:
+        """Merge and resolve runtime clamps to indexed intervals, or ``None``."""
+        if not clamps and not clamp_intervals:
+            return None
+        merged = clamps_mod.merge_clamps(clamps, clamp_intervals)
+        return clamps_mod.resolve_intervals(merged, self.vardict)
+
     def simulate_ensemble(
         self,
         T_window: int | None = None,
@@ -170,6 +183,8 @@ class Model:
         maskfunction: MaskFunctionType = synchronous,
         threads_per_block: tuple[int, int] = (32, 32),
         set_update_prob: float = 0.5,
+        clamps: Mapping[str, int] | Sequence[tuple[str, int]] | None = None,
+        clamp_intervals: Sequence[ClampInterval] | None = None,
     ) -> None:
         """
         Simulates a random ensemble of walkers on the internally stored Boolean
@@ -190,12 +205,26 @@ class Model:
         threads_per_block : tuple[int, int], optional
             How many threads should be in each block for each dimension of the N
             x W array, by default `(32, 32)`. See CUDA documentation for details.
+        set_update_prob : float, optional
+            Probability of a node being updated at each time step when using set
+            update schemes. By default, `0.5`.
+        clamps : mapping or sequence of (node, value), optional
+            Permanent forced ``0``/``1`` clamps for the whole trajectory. Applied
+            at runtime without rebuilding the CUDA kernel. Prefer this over
+            baking an :class:`~cubewalkers.experiment.Experiment` into the model
+            when simulating many intervention sets on the same network.
+        clamp_intervals : sequence of (node, t_start, t_end, value), optional
+            Timed forced ``0``/``1`` clamps; active when
+            ``t_start <= t <= t_end`` (use ``inf`` for an open end). Overlapping
+            intervals on the same node (including with ``clamps``) raise
+            ``ValueError``.
         """
 
         if self.n_walkers != self.initial_states.shape[1]:
             self.initialize_walkers()
 
         self.averages_only = averages_only
+        resolved = self._resolve_runtime_clamps(clamps, clamp_intervals)
 
         self.trajectories = simulation.simulate_ensemble(
             self.kernel,
@@ -209,6 +238,7 @@ class Model:
             maskfunction=maskfunction,
             threads_per_block=threads_per_block,
             set_update_prob=set_update_prob,
+            clamp_intervals=resolved,
         )
 
     def trajectory_variance(

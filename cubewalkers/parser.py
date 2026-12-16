@@ -152,12 +152,17 @@ def bnet2rawkernel(
         f"void {kernel_name}(const bool* A__reserved_input,\n"
         f"        const float* A__reserved_mask,\n"
         f"        bool* A__reserved_output,\n"
+        f"        const bool* A__reserved_clamp_active,\n"
+        f"        const bool* A__reserved_clamp_value,\n"
         f"        int t__reserved, int N__reserved, int W__reserved) {{\n"
         f"    int w__reserved = blockDim.x * blockIdx.x + threadIdx.x;\n"
         f"    int n__reserved = blockDim.y * blockIdx.y + threadIdx.y;\n"
         f"    int a__reserved = w__reserved + n__reserved*W__reserved;\n"
         f"    if(n__reserved < N__reserved && w__reserved < W__reserved){{\n"
-        f"        if(A__reserved_mask[a__reserved]>0{time_clamp_string}){{"
+        f"        if(A__reserved_clamp_active[n__reserved]){{\n"
+        f"            A__reserved_output[a__reserved]="
+        f"A__reserved_clamp_value[n__reserved];\n"
+        f"        }} else if(A__reserved_mask[a__reserved]>0{time_clamp_string}){{"
     )
     for i, v in enumerate(varnames):
         s = re.sub(rf"\b{v}\b", f"A__reserved_input[{i}*W__reserved+w__reserved]", s)
@@ -205,12 +210,17 @@ def regulators2lutkernel(
         f"        const float* A__reserved_mask,\n"
         f"        bool* A__reserved_output,\n"
         f"        const bool* A__reserved_LUT,\n"
+        f"        const bool* A__reserved_clamp_active,\n"
+        f"        const bool* A__reserved_clamp_value,\n"
         f"        int t__reserved, int N__reserved, int W__reserved, int L__reserved) {{\n"
         f"    int w__reserved = blockDim.x * blockIdx.x + threadIdx.x;\n"
         f"    int n__reserved = blockDim.y * blockIdx.y + threadIdx.y;\n"
         f"    int a__reserved = w__reserved + n__reserved*W__reserved;\n"
         f"    if(n__reserved < N__reserved && w__reserved < W__reserved){{\n"
-        f"        if(A__reserved_mask[a__reserved]>0){{\n"
+        f"        if(A__reserved_clamp_active[n__reserved]){{\n"
+        f"            A__reserved_output[a__reserved]="
+        f"A__reserved_clamp_value[n__reserved];\n"
+        f"        }} else if(A__reserved_mask[a__reserved]>0){{\n"
     )
 
     for ln, input in enumerate(node_regulators):

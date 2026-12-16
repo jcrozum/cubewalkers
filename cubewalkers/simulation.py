@@ -2,14 +2,108 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 import cupy as cp  # type: ignore
 
+from cubewalkers.clamps import (
+    ClampIntervalIndex,
+    allocate_clamp_buffers,
+    inactive_clamp_buffers,
+    sync_clamp_buffers,
+)
 from cubewalkers.update_schemes import asynchronous, synchronous
 
 if TYPE_CHECKING:
     from cubewalkers.custom_typing import MaskFunctionType, RawKernelType
+
+
+def _launch_kernel(
+    kernel: RawKernelType,
+    blocks_per_grid: tuple[int, int],
+    threads_per_block: tuple[int, int],
+    arr: cp.NDArray,
+    mask: cp.NDArray,
+    out: cp.NDArray,
+    clamp_active: cp.NDArray,
+    clamp_value: cp.NDArray,
+    t: int,
+    N: int,
+    W: int,
+    lookup_tables: cp.NDArray | None,
+    table_length: int | None,
+) -> None:
+    if table_length is None:
+        kernel(
+            blocks_per_grid,
+            threads_per_block,
+            (arr, mask, out, clamp_active, clamp_value, t, N, W),
+        )
+    else:
+        kernel(
+            blocks_per_grid,
+            threads_per_block,
+            (
+                arr,
+                mask,
+                out,
+                lookup_tables,
+                clamp_active,
+                clamp_value,
+                t,
+                N,
+                W,
+                table_length,
+            ),
+        )
+
+
+def _prepare_clamps(
+    N: int,
+    clamp_intervals: Sequence[ClampIntervalIndex] | None,
+) -> tuple[
+    Sequence[ClampIntervalIndex],
+    object,
+    object,
+    cp.NDArray,
+    cp.NDArray,
+    bool,
+]:
+    """Return schedule + buffers. ``dynamic`` is True when arrays must refresh each t."""
+    intervals: Sequence[ClampIntervalIndex] = clamp_intervals or ()
+    if not intervals:
+        active, value = inactive_clamp_buffers(N)
+        return intervals, None, None, active, value, False
+
+    host_active, host_value, device_active, device_value = allocate_clamp_buffers(N)
+    dynamic = any(t0 > 0 or t1 < float("inf") for _, t0, t1, _ in intervals)
+    sync_clamp_buffers(
+        intervals, 0, host_active, host_value, device_active, device_value
+    )
+    return intervals, host_active, host_value, device_active, device_value, dynamic
+
+
+def _clamps_for_t(
+    t: int,
+    intervals: Sequence[ClampIntervalIndex],
+    host_active: object,
+    host_value: object,
+    device_active: cp.NDArray,
+    device_value: cp.NDArray,
+    dynamic: bool,
+) -> tuple[cp.NDArray, cp.NDArray]:
+    if not intervals:
+        return device_active, device_value
+    if dynamic or t == 0:
+        return sync_clamp_buffers(
+            intervals,
+            t,
+            host_active,  # type: ignore[arg-type]
+            host_value,  # type: ignore[arg-type]
+            device_active,
+            device_value,
+        )
+    return device_active, device_value
 
 
 def simulate_ensemble(
@@ -24,6 +118,7 @@ def simulate_ensemble(
     maskfunction: MaskFunctionType = synchronous,
     threads_per_block: tuple[int, int] = (32, 32),
     set_update_prob: float = 0.5,
+    clamp_intervals: Sequence[ClampIntervalIndex] | None = None,
 ) -> cp.NDarray:
     """
     Simulates a random ensemble of walkers on a Boolean network using the input
@@ -65,6 +160,9 @@ def simulate_ensemble(
         Probability of a node being updated at each time step when using set
         update schemes. By default, `0.5`. If a set update scheme is not used,
         then this parameter is ignored.
+    clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
+        Runtime forced ``0``/``1`` clamps. Active when ``t_start <= t <= t_end``.
+        Use ``math.inf`` for an unbounded end. Empty / ``None`` → no clamps.
 
     Returns
     -------
@@ -100,6 +198,10 @@ def simulate_ensemble(
         trajectories = cp.ones((T_window, N, W), dtype=cp.bool_)  # type: ignore
         trajectories[0, :, :] = out.copy()
 
+    intervals, host_active, host_value, clamp_active, clamp_value, dynamic = (
+        _prepare_clamps(N, clamp_intervals)
+    )
+
     # simulation begins here
     for t in range(T):
         arr = out.copy()  # get values from update
@@ -114,27 +216,32 @@ def simulate_ensemble(
             set_update_prob=set_update_prob,
         )
 
-        # run the update on the GPU
-        if table_length is None:
-            kernel(blocks_per_grid, threads_per_block, (arr, mask, out, t, N, W))
-        else:
-            kernel(
-                blocks_per_grid,
-                threads_per_block,
-                (arr, mask, out, lookup_tables, t, N, W, table_length),
-            )
+        clamp_active, clamp_value = _clamps_for_t(
+            t, intervals, host_active, host_value, clamp_active, clamp_value, dynamic
+        )
+
+        _launch_kernel(
+            kernel,
+            blocks_per_grid,
+            threads_per_block,
+            arr,
+            mask,
+            out,
+            clamp_active,
+            clamp_value,
+            t,
+            N,
+            W,
+            lookup_tables,
+            table_length,
+        )
 
         # store results
-        # t_ind = (t+1) % T_window
         if t >= T - T_window:
             if averages_only:
                 trajectories[t - (T - T_window)] = cp.mean(out, axis=1)  # type: ignore
             else:
                 trajectories[t - (T - T_window), :, :] = out.copy()
-
-    # if t_ind > 0:
-    #     trajectories = cp.concatenate(
-    #         (trajectories[t_ind+1:], trajectories[0:t_ind+1]), axis=0)
 
     return trajectories  # type: ignore
 
@@ -149,6 +256,7 @@ def simulate_perturbation(
     lookup_tables: cp.NDArray | None = None,
     maskfunction: MaskFunctionType = synchronous,
     threads_per_block: tuple[int, int] = (32, 32),
+    clamp_intervals: Sequence[ClampIntervalIndex] | None = None,
 ) -> tuple[cp.NDArray, cp.NDArray, cp.NDArray]:
     """
     Simulate the effect of a perturbation to a single node.
@@ -187,6 +295,8 @@ def simulate_perturbation(
     threads_per_block : tuple[int, int], optional
         How many threads should be in each block for each dimension of the N x W
         array, by default `(32, 32)`. See CUDA documentation for details.
+    clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
+        Runtime forced clamps (see :func:`simulate_ensemble`).
 
     Returns
     -------
@@ -223,6 +333,10 @@ def simulate_perturbation(
     trajP: cp.NDArray = cp.zeros((N, W), dtype=cp.int32)  # type: ignore
     diff: cp.NDArray = cp.zeros((N, W), dtype=cp.int32)  # type: ignore
 
+    intervals, host_active, host_value, clamp_active, clamp_value, dynamic = (
+        _prepare_clamps(N, clamp_intervals)
+    )
+
     # begin simulation
     for t in range(T):
         arrU = outU.copy()  # get values from update
@@ -230,21 +344,40 @@ def simulate_perturbation(
 
         mask = maskfunction(t, N, W, arrU)
 
-        # run the update on the GPU for the two states
-        if table_length is None:
-            kernel(blocks_per_grid, threads_per_block, (arrU, mask, outU, t, N, W))
-            kernel(blocks_per_grid, threads_per_block, (arrP, mask, outP, t, N, W))
-        else:
-            kernel(
-                blocks_per_grid,
-                threads_per_block,
-                (arrU, mask, outU, lookup_tables, t, N, W, table_length),
-            )
-            kernel(
-                blocks_per_grid,
-                threads_per_block,
-                (arrP, mask, outP, lookup_tables, t, N, W, table_length),
-            )
+        clamp_active, clamp_value = _clamps_for_t(
+            t, intervals, host_active, host_value, clamp_active, clamp_value, dynamic
+        )
+
+        _launch_kernel(
+            kernel,
+            blocks_per_grid,
+            threads_per_block,
+            arrU,
+            mask,
+            outU,
+            clamp_active,
+            clamp_value,
+            t,
+            N,
+            W,
+            lookup_tables,
+            table_length,
+        )
+        _launch_kernel(
+            kernel,
+            blocks_per_grid,
+            threads_per_block,
+            arrP,
+            mask,
+            outP,
+            clamp_active,
+            clamp_value,
+            t,
+            N,
+            W,
+            lookup_tables,
+            table_length,
+        )
         if t >= T - T_sample:
             trajU[:, :] += outU.astype(cp.int32)
             trajP[:, :] += outP.astype(cp.int32)
@@ -348,6 +481,7 @@ def dynamical_impact(
     lookup_tables: cp.NDArray | None = None,
     maskfunction: MaskFunctionType = synchronous,
     threads_per_block: tuple[int, int] = (32, 32),
+    clamp_intervals: Sequence[ClampIntervalIndex] | None = None,
 ) -> cp.NDArray:
     """
     Estimates the dynamical impact of a source node.
@@ -382,6 +516,8 @@ def dynamical_impact(
     threads_per_block : tuple[int, int], optional
         How many threads should be in each block for each dimension of the N x W
         array, by default `(32, 32)`. See CUDA documentation for details.
+    clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
+        Runtime forced clamps (see :func:`simulate_ensemble`).
 
     Returns
     -------
@@ -410,6 +546,10 @@ def dynamical_impact(
     impact[0] = cp.zeros((N,))  # type: ignore
     impact[0][source] = 1.0
 
+    intervals, host_active, host_value, clamp_active, clamp_value, dynamic = (
+        _prepare_clamps(N, clamp_intervals)
+    )
+
     # begin simulation
     for t in range(T):
         arrU = outU.copy()  # get values from update
@@ -417,21 +557,40 @@ def dynamical_impact(
 
         mask = maskfunction(t, N, W, arrU)
 
-        # run the update on the GPU for the two states
-        if table_length is None:
-            kernel(blocks_per_grid, threads_per_block, (arrU, mask, outU, t, N, W))
-            kernel(blocks_per_grid, threads_per_block, (arrP, mask, outP, t, N, W))
-        else:
-            kernel(
-                blocks_per_grid,
-                threads_per_block,
-                (arrU, mask, outU, lookup_tables, t, N, W, table_length),
-            )
-            kernel(
-                blocks_per_grid,
-                threads_per_block,
-                (arrP, mask, outP, lookup_tables, t, N, W, table_length),
-            )
+        clamp_active, clamp_value = _clamps_for_t(
+            t, intervals, host_active, host_value, clamp_active, clamp_value, dynamic
+        )
+
+        _launch_kernel(
+            kernel,
+            blocks_per_grid,
+            threads_per_block,
+            arrU,
+            mask,
+            outU,
+            clamp_active,
+            clamp_value,
+            t,
+            N,
+            W,
+            lookup_tables,
+            table_length,
+        )
+        _launch_kernel(
+            kernel,
+            blocks_per_grid,
+            threads_per_block,
+            arrP,
+            mask,
+            outP,
+            clamp_active,
+            clamp_value,
+            t,
+            N,
+            W,
+            lookup_tables,
+            table_length,
+        )
 
         impact[t + 1] = cp.mean(outU ^ outP, axis=1)  # type: ignore
 
@@ -444,6 +603,7 @@ def derrida_coefficient(
     W: int,
     lookup_tables: cp.NDArray | None = None,
     threads_per_block: tuple[int, int] = (32, 32),
+    clamp_intervals: Sequence[ClampIntervalIndex] | None = None,
 ) -> float:
     """
     Estimates the (synchronous) Derrida coefficient.
@@ -469,6 +629,8 @@ def derrida_coefficient(
     threads_per_block : tuple[int, int], optional
         How many threads should be in each block for each dimension of the N x W
         array, by default `(32, 32)`. See CUDA documentation for details.
+    clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
+        Runtime forced clamps (see :func:`simulate_ensemble`).
 
     Returns
     -------
@@ -495,20 +657,43 @@ def derrida_coefficient(
 
     mask = synchronous(0, N, W, None)  # only defined for synchronous update
 
+    intervals, host_active, host_value, clamp_active, clamp_value, dynamic = (
+        _prepare_clamps(N, clamp_intervals)
+    )
+    clamp_active, clamp_value = _clamps_for_t(
+        1, intervals, host_active, host_value, clamp_active, clamp_value, dynamic
+    )
+
     # run the update on the GPU for the two states
-    if table_length is None:
-        kernel(blocks_per_grid, threads_per_block, (arrU, mask, outU, 1, N, W))
-        kernel(blocks_per_grid, threads_per_block, (arrP, mask, outP, 1, N, W))
-    else:
-        kernel(
-            blocks_per_grid,
-            threads_per_block,
-            (arrU, mask, outU, lookup_tables, 1, N, W, table_length),
-        )
-        kernel(
-            blocks_per_grid,
-            threads_per_block,
-            (arrP, mask, outP, lookup_tables, 1, N, W, table_length),
-        )
+    _launch_kernel(
+        kernel,
+        blocks_per_grid,
+        threads_per_block,
+        arrU,
+        mask,
+        outU,
+        clamp_active,
+        clamp_value,
+        1,
+        N,
+        W,
+        lookup_tables,
+        table_length,
+    )
+    _launch_kernel(
+        kernel,
+        blocks_per_grid,
+        threads_per_block,
+        arrP,
+        mask,
+        outP,
+        clamp_active,
+        clamp_value,
+        1,
+        N,
+        W,
+        lookup_tables,
+        table_length,
+    )
 
     return cp.mean(outU ^ outP) * N  # type: ignore
