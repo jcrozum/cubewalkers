@@ -7,10 +7,15 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
+from importlib.metadata import PackageNotFoundError, version as pkg_version
+
 project = "cubewalkers"
 copyright = "2024, Jordan Rozum, Kyu Hyong Park, Felipe Xavier Costa"
 author = "Jordan Rozum, Kyu Hyong Park, Felipe Xavier Costa"
-release = "1.4.0"
+try:
+    release = pkg_version("cubewalkers")
+except PackageNotFoundError:  # pragma: no cover
+    release = "0.0.0+unknown"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

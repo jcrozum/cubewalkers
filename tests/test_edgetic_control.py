@@ -1,7 +1,12 @@
 import cupy as cp
+import pytest
+
 import cubewalkers as cw
 
+pytestmark = pytest.mark.gpu
+
 rules = """
+
 A*=0
 B*=A
 C*=A&B

@@ -1,6 +1,11 @@
+import pytest
+
 import cubewalkers as cw
 
+pytestmark = pytest.mark.gpu
+
 rules_zero = """
+
     A*=B
     B*=A"""
 

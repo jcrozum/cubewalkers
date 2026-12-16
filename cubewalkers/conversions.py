@@ -34,22 +34,64 @@ def cana2cupyLUT(
         contains the inputs for each node (padded by -1).
     """
     network_nodes: list[BooleanNode] = net.nodes  # type: ignore
-    outs = [u.outputs for u in network_nodes]
+    outs = [list(u.outputs) for u in network_nodes]
     outmax = len(max(outs, key=lambda x: len(x)))
     outs_bool = [
-        list(map(lambda x: x == "1", out)) + [False] * (outmax - len(out))
+        [_cana_output_is_one(x) for x in out] + [False] * (outmax - len(out))
         for out in outs
-    ]  # convert to booland pad for cupy
+    ]  # convert to bool and pad for cupy
 
     inps = [u.inputs for u in network_nodes]
     inpmax = len(max(inps, key=lambda x: len(x)))
-    inps_pad = [
-        inp + [-1] * (inpmax - len(inp)) for inp in inps
-    ]  # convert to booland pad for cupy
+    inps_pad = [inp + [-1] * (inpmax - len(inp)) for inp in inps]  # pad for cupy
 
     out_columns: cp.NDArray = cp.array(outs_bool, dtype=cp.bool_)  # type: ignore
     in_columns: cp.NDArray = cp.array(inps_pad, dtype=cp.int32)  # type: ignore
     return out_columns, in_columns
+
+
+def _cana_output_is_one(value: object) -> bool:
+    """True for cana LUT entries encoded as 1 / \"1\" / True."""
+    return value in (1, "1", True)
+
+
+def _cana_prime_implicants(node: BooleanNode) -> dict:
+    """Return prime implicants using cana 1.0.0's deprecated node API.
+
+    Newer cana versions expose ``node.function.get_one_symbol_schemata()`` and
+    deprecate ``_check_compute_canalization_variables`` / ``_prime_implicants``.
+    Cubewalkers targets the 1.0.0-compatible path first so PyPI cana keeps
+    working; the modern API is only a fallback.
+    """
+    check = getattr(node, "_check_compute_canalization_variables", None)
+    if callable(check):
+        check(prime_implicants=True)  # type: ignore
+        return node._prime_implicants  # type: ignore
+    return node.function.get_one_symbol_schemata()  # type: ignore
+
+
+def _cana_prime_rules(primes: dict, polarity: int) -> Iterable[str]:
+    """Look up prime implicants by polarity (int or str keys)."""
+    if polarity in primes:
+        return primes[polarity]
+    return primes[str(polarity)]
+
+
+def _clause_from_schema(
+    schema: str, inputs: list[int], int2name: dict[int, str]
+) -> str:
+    """Convert one prime-implicant schema into an algebraic AND-clause.
+
+    Cana one-symbol schemata use ``0`` / ``1`` / ``2``, where ``2`` is
+    don't-care (sometimes shown as ``#``).
+    """
+    terms = []
+    for k, out in enumerate(schema):
+        if out == "1":
+            terms.append(int2name[inputs[k]])
+        elif out == "0":
+            terms.append("!{name}".format(name=int2name[inputs[k]]))
+    return "&".join(terms)
 
 
 def node_rule_from_cana(
@@ -78,30 +120,18 @@ def node_rule_from_cana(
     if node.constant:
         return f"{int2name[node.id]}* = {node.state}"  # type: ignore
 
-    node._check_compute_canalization_variables(prime_implicants=True)  # type: ignore
+    primes = _cana_prime_implicants(node)
+    low_bias = node.bias() <= 0.5
+    polarity = 1 if low_bias else 0
+    clauses = [
+        _clause_from_schema(rule, node.inputs, int2name)
+        for rule in _cana_prime_rules(primes, polarity)
+    ]
+    joined = "|".join(clauses)
 
-    if node.bias() <= 0.5:
-        alg_rule = "{name}* = ".format(name=int2name[node.id])
-        prime_rules: Iterable[Iterable[str]] = node._prime_implicants["1"]  # type: ignore
-    else:
-        alg_rule = "{name}* = !(".format(name=int2name[node.id])
-        prime_rules: Iterable[Iterable[str]] = node._prime_implicants["0"]  # type: ignore
-
-    for rule in prime_rules:  # type: ignore
-        assert isinstance(rule, str)
-        for k, out in enumerate(rule):
-            if out == "1":
-                alg_rule += "{name}&".format(name=int2name[node.inputs[k]])
-            elif out == "0":
-                alg_rule += "!{name}&".format(name=int2name[node.inputs[k]])
-        alg_rule = alg_rule[:-1] + "|"
-
-    if node.bias() <= 0.5:
-        alg_rule = alg_rule[:-1]
-    else:
-        alg_rule = alg_rule[:-1] + ")"
-
-    return alg_rule
+    if low_bias:
+        return "{name}* = {expr}".format(name=int2name[node.id], expr=joined)
+    return "{name}* = !({expr})".format(name=int2name[node.id], expr=joined)
 
 
 def network_rules_from_cana(BN: BooleanNetwork) -> str:

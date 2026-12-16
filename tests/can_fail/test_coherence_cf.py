@@ -1,7 +1,12 @@
+import pytest
+
 import cubewalkers as cw
-from cubewalkers.update_schemes import synchronous, asynchronous
+from cubewalkers.update_schemes import asynchronous, synchronous
+
+pytestmark = pytest.mark.gpu
 
 rules_half = """
+
     A*=A&B
     B*=A&B"""
 

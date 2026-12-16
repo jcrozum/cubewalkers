@@ -1,18 +1,51 @@
+[build-system]
+requires = ["setuptools>=61", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "cubewalkers"
 authors = [{ name = "Jordan Rozum", email = "jrozum@binghamton.edu" }]
-version = "1.4.0"
+dynamic = ["version"]
 description = "Python package for simulating Boolean networks on the GPU"
-license = { file = "LISENSE" }
+license = { file = "LICENSE" }
 requires-python = ">=3.8"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-cov"]
 cana = ["cana"]
+lint = ["flake8", "flake8-bugbear", "black", "mypy"]
+docs = [
+    "sphinx",
+    "sphinx-toolbox",
+    "pydata-sphinx-theme",
+    "sphinx-copybutton",
+    "sphinx-autoapi",
+]
+
+[tool.setuptools_scm]
 
 [tool.mypy]
 mypy_path = ["stubs"]
+
+[tool.pytest.ini_options]
+markers = [
+    "gpu: needs a CUDA device / CuPy GPU",
+    "mock: substitutes mocks/fakes for CuPy GPU behavior",
+]
+
+[tool.coverage.run]
+source = ["cubewalkers"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+]
 
 [tool.setuptools.package-data]
 "cubewalkers" = ["py.typed"]

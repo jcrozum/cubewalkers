@@ -1,0 +1,23 @@
+name: Quick Test
+
+on:
+  push:
+    tags-ignore:
+      - "**"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install cupy-cuda12x
+          # Quick test runs on 3.14; PyPI cana 1.0.0 does not build on 3.13+
+          python -m pip install -e ".[dev]"
+      - name: Test with pytest (CPU only)
+        run: pytest -m "not gpu"

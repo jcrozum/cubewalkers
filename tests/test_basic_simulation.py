@@ -1,7 +1,11 @@
 # type: ignore
 import cupy as cp
+import pytest
 
 import cubewalkers as cw
+
+pytestmark = pytest.mark.gpu
+
 
 test_rules = """
             A* = A

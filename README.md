@@ -19,6 +19,20 @@ Note that this `pip` command ***WILL NOT*** install the `CuPy` and `CUDA Toolkit
 # documentation
 See the cubewalkers documentation at [https://jcrozum.github.io/cubewalkers/](https://jcrozum.github.io/cubewalkers/) for a complete reference of available functions.
 
+# testing
+CI runs CPU-only tests. Tests that fake CuPy/GPU behavior are marked `@pytest.mark.mock`; GPU simulation tests are marked `@pytest.mark.gpu`.
+
+```bash
+# CPU tests + coverage (includes mocks; used in CI)
+pytest -m "not gpu" --cov=cubewalkers --cov-report=term-missing
+
+# Coverage of real paths only (no mock-based tests)
+pytest -m "not mock" --cov=cubewalkers --cov-report=term-missing
+
+# Full suite on a CUDA machine (GPU + non-mock CPU)
+pytest
+```
+
 # basic usage
 In-depth guides to using `cubewalkers` are available in the [Examples and Tutorials](https://github.com/jcrozum/cubewalkers/tree/main/Examples%20and%20Tutorials) directory. In addition, [this repository](https://github.com/kyuhyongpark/cubewalkers-analysis) showcases a real-world application of `cubewalkers`.
 For a quick overview of syntax, a short example is shown below:
