@@ -18,7 +18,7 @@ from io import StringIO
 from typing import TYPE_CHECKING
 
 import cupy as cp  # type: ignore
-import numpy as np
+import numpy as np  # type: ignore
 
 if TYPE_CHECKING:
     from cubewalkers.experiment import Experiment
