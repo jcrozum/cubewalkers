@@ -18,6 +18,17 @@ if TYPE_CHECKING:
     from cubewalkers.custom_typing import MaskFunctionType, RawKernelType
 
 
+def compute_blocks_per_grid(
+    N: int, W: int, threads_per_block: tuple[int, int]
+) -> tuple[int, int]:
+    """Grid size for ``threads_per_block=(w_threads, n_threads)``.
+
+    Matches CUDA ``(blockDim.x, blockDim.y)`` = walkers, then nodes.
+    """
+    tw, tn = threads_per_block
+    return (W // tw + 1, N // tn + 1)
+
+
 def _launch_kernel(
     kernel: RawKernelType,
     blocks_per_grid: tuple[int, int],
@@ -154,8 +165,8 @@ def simulate_ensemble(
         By default, uses the synchronous update scheme. See
         :mod:`cubewalkers.update_schemes` for examples.
     threads_per_block : tuple[int, int], optional
-        How many threads should be in each block for each dimension of the N x W
-        array, by default `(32, 32)`. See CUDA documentation for details.
+        CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+        `(32, 32)`. See CUDA documentation for details.
     set_update_prob : float, optional
         Probability of a node being updated at each time step when using set
         update schemes. By default, `0.5`. If a set update scheme is not used,
@@ -171,8 +182,7 @@ def simulate_ensemble(
         values at each timestep for each node and walker. If `averages_only` is
         `True`, a T x N array of average node values.
     """
-    # compute blocks per grid based on number of walkers & variables and threads_per_block
-    blocks_per_grid = (W // threads_per_block[1] + 1, N // threads_per_block[0] + 1)
+    blocks_per_grid = compute_blocks_per_grid(N, W, threads_per_block)
 
     # If we're using lookup tables for the rule evaluation, record the size of the largest
     # table (note that the LUTs must be padded to equal lengths)
@@ -293,8 +303,8 @@ def simulate_perturbation(
         :mod:`cubewalkers.update_schemes` for examples. If the maskfunction is
         state-dependent, then the unperturbed trajectory is used.
     threads_per_block : tuple[int, int], optional
-        How many threads should be in each block for each dimension of the N x W
-        array, by default `(32, 32)`. See CUDA documentation for details.
+        CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+        `(32, 32)`. See CUDA documentation for details.
     clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
         Runtime forced clamps (see :func:`simulate_ensemble`).
 
@@ -310,8 +320,7 @@ def simulate_perturbation(
         The differences in trajU and trajP summed from t=T-T_sample+1 to t=T.
         Dimensions are N x W.
     """
-    # compute blocks per grid based on number of walkers & variables and threads_per_block
-    blocks_per_grid = (W // threads_per_block[1] + 1, N // threads_per_block[0] + 1)
+    blocks_per_grid = compute_blocks_per_grid(N, W, threads_per_block)
 
     if T_sample < 1 or T_sample > T:
         T_sample = 1
@@ -514,8 +523,8 @@ def dynamical_impact(
         :mod:`cupewalkers.update_schemes` for examples. If the maskfunction is
         state-dependent, then the unperturbed trajectory is used.
     threads_per_block : tuple[int, int], optional
-        How many threads should be in each block for each dimension of the N x W
-        array, by default `(32, 32)`. See CUDA documentation for details.
+        CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+        `(32, 32)`. See CUDA documentation for details.
     clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
         Runtime forced clamps (see :func:`simulate_ensemble`).
 
@@ -524,8 +533,7 @@ def dynamical_impact(
     cp.NDArray
         (T+1) x N array of dynamical impacts of the source at each time.
     """
-    # compute blocks per grid based on number of walkers & variables and threads_per_block
-    blocks_per_grid = (W // threads_per_block[1] + 1, N // threads_per_block[0] + 1)
+    blocks_per_grid = compute_blocks_per_grid(N, W, threads_per_block)
 
     # If we're using lookup tables for the rule evaluation, record the size of the largest
     # table (note that the LUTs must be padded to equal lengths)
@@ -627,8 +635,8 @@ def derrida_coefficient(
         kernel. If `None` (default), then the kernel must have the update rules
         internally encoded.
     threads_per_block : tuple[int, int], optional
-        How many threads should be in each block for each dimension of the N x W
-        array, by default `(32, 32)`. See CUDA documentation for details.
+        CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+        `(32, 32)`. See CUDA documentation for details.
     clamp_intervals : sequence of (node_index, t_start, t_end, value), optional
         Runtime forced clamps (see :func:`simulate_ensemble`).
 
@@ -637,9 +645,7 @@ def derrida_coefficient(
     float
         Derrida coefficient
     """
-
-    # compute blocks per grid based on number of walkers & variables and threads_per_block
-    blocks_per_grid = (W // threads_per_block[1] + 1, N // threads_per_block[0] + 1)
+    blocks_per_grid = compute_blocks_per_grid(N, W, threads_per_block)
 
     if lookup_tables is not None:
         table_length = lookup_tables.shape[1]

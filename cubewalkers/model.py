@@ -203,8 +203,8 @@ class Model:
             update. By default, uses the synchronous update scheme. See
             :mod:`cubewalkers.update_schemes` for examples.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
         set_update_prob : float, optional
             Probability of a node being updated at each time step when using set
             update schemes. By default, `0.5`.
@@ -269,8 +269,8 @@ class Model:
             update. By default, uses the synchronous update scheme. See
             :mod:`cubewalkers.update_schemes` for examples.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -333,8 +333,8 @@ class Model:
             impact, if the maskfunction is state-dependent, then the unperturbed
             trajectory is used.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -404,8 +404,8 @@ class Model:
             the maskfunction is state-dependent, then the unperturbed trajectory
             is used.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -476,9 +476,8 @@ class Model:
             the maskfunction is state-dependent, then the unperturbed trajectory
             is used.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for
-            details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -543,9 +542,8 @@ class Model:
             update. By default, uses the synchronous update scheme. See
             :mod:`cubewalkers.update_schemes` for examples.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for
-            details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -606,9 +604,8 @@ class Model:
             update. By default, uses the synchronous update scheme. See
             :mod:`cubewalkers.update_schemes` for examples.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for
-            details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------
@@ -659,9 +656,8 @@ class Model:
             internally stored variable `n_walkers`, which itself defaults to
             `1`.
         threads_per_block : tuple[int, int], optional
-            How many threads should be in each block for each dimension of the N
-            x W array, by default `(32, 32)`. See CUDA documentation for
-            details.
+            CUDA block shape ``(walkers, nodes)`` = ``(x, y)``, by default
+            `(32, 32)`. See CUDA documentation for details.
 
         Returns
         -------

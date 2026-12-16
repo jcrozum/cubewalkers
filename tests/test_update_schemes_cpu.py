@@ -67,3 +67,29 @@ def test_asynchronous_masks_call_kernel():
     assert mask.shape == (3, 4)
     assert pbn.shape == (3, 4)
     assert fake_kernel.call_count == 2
+
+
+def test_compute_blocks_per_grid_walkers_nodes():
+    from cubewalkers.simulation import compute_blocks_per_grid
+
+    # threads_per_block=(w_threads, n_threads); N=3, W=4, tpb=(4, 2) → (2, 2)
+    assert compute_blocks_per_grid(3, 4, (4, 2)) == (2, 2)
+    assert compute_blocks_per_grid(5, 100, (32, 1)) == (4, 6)
+
+
+def test_asynchronous_masks_unequal_threads_per_block():
+    fake_kernel = MagicMock()
+    tpb = (4, 2)  # (walkers, nodes)
+    with patch.object(update_schemes, "cp", _cupy_like()), patch.object(
+        update_schemes, "asynchronous_kernel", fake_kernel
+    ):
+        mask = update_schemes.asynchronous(0, 3, 4, None, threads_per_block=tpb)
+        pbn = update_schemes.asynchronous_PBN(0, 3, 4, None, threads_per_block=tpb)
+
+    assert mask.shape == (3, 4)
+    assert pbn.shape == (3, 4)
+    assert fake_kernel.call_count == 2
+    for call in fake_kernel.call_args_list:
+        grid, block = call.args[0], call.args[1]
+        assert grid == (2, 2)
+        assert block == tpb

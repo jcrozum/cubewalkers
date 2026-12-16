@@ -55,10 +55,15 @@ def asynchronous(t: int, n: int, w: int, a: cp.NDArray, **kwargs: Any) -> cp.NDA
     if "threads_per_block" in kwargs:
         tpb = kwargs["threads_per_block"]
 
+    # Deferred import avoids circular import with simulation.
+    from cubewalkers.simulation import compute_blocks_per_grid
+
     x1 = cp.floor(cp.random.random(size=(w,)) * n)  # type: ignore
     x1 = x1.astype(cp.int32)  # type: ignore
     z = cp.zeros((n, w), dtype=cp.int32)  # type: ignore
-    asynchronous_kernel((w // tpb[1] + 1, n // tpb[0] + 1), tpb, (x1, z, n, w))  # type: ignore
+    asynchronous_kernel(
+        compute_blocks_per_grid(n, w, tpb), tpb, (x1, z, n, w)
+    )  # type: ignore
     return z.astype(cp.float32)  # type: ignore
 
 
@@ -89,10 +94,15 @@ def asynchronous_PBN(
     if "threads_per_block" in kwargs:
         tpb = kwargs["threads_per_block"]
 
+    # Deferred import avoids circular import with simulation.
+    from cubewalkers.simulation import compute_blocks_per_grid
+
     x1 = cp.floor(cp.random.random(size=(w,)) * n)  # type: ignore
     x1 = x1.astype(cp.int32)  # type: ignore
     z = cp.zeros((n, w), dtype=cp.int32)  # type: ignore
-    asynchronous_kernel((w // tpb[1] + 1, n // tpb[0] + 1), tpb, (x1, z, n, w))  # type: ignore
+    asynchronous_kernel(
+        compute_blocks_per_grid(n, w, tpb), tpb, (x1, z, n, w)
+    )  # type: ignore
     z = z.astype(cp.float32)  # type: ignore
 
     x = 1 - cp.random.random(w, dtype=cp.float32)  # type: ignore
