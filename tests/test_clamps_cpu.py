@@ -27,9 +27,7 @@ def test_reject_overlapping_intervals():
 
 def test_reject_overlapping_timed_only():
     with pytest.raises(ValueError, match="overlapping"):
-        clamps.normalize_clamp_intervals(
-            [("A", 0, 5, 1), ("A", 5, 10, 0)]
-        )
+        clamps.normalize_clamp_intervals([("A", 0, 5, 1), ("A", 5, 10, 0)])
 
 
 def test_resolve_unknown_node():
@@ -41,9 +39,7 @@ def test_resolve_unknown_node():
 
 
 def test_parse_simple_experiment_string():
-    intervals = clamps.parse_simple_experiment_string(
-        "A,0,inf,1\nB,3,5,0\n"
-    )
+    intervals = clamps.parse_simple_experiment_string("A,0,inf,1\nB,3,5,0\n")
     assert intervals[0] == ("A", 0.0, math.inf, 1)
     assert intervals[1] == ("B", 3.0, 5.0, 0)
 

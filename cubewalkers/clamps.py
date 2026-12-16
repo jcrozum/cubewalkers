@@ -74,12 +74,8 @@ def normalize_clamp_intervals(
         ti = _as_float_bound(t0)
         tf = _as_float_bound(t1)
         if tf < ti:
-            raise ValueError(
-                f"clamp interval for {node!r}: t_end={tf} < t_start={ti}"
-            )
-        out.append(
-            (str(node), ti, tf, _validate_bit(value, context=str(node)))
-        )
+            raise ValueError(f"clamp interval for {node!r}: t_end={tf} < t_start={ti}")
+        out.append((str(node), ti, tf, _validate_bit(value, context=str(node))))
     _reject_overlapping_named(out)
     return out
 
